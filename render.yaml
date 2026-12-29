@@ -1,0 +1,10 @@
+# Render Blueprint: New + > Blueprint > pick this repo.
+# Rooms live in memory, so run exactly ONE always-on instance (the free plan sleeps and would drop rooms).
+services:
+  - type: web
+    name: git-simulation-online
+    runtime: docker
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /healthz
+    autoDeploy: true

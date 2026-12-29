@@ -11,6 +11,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
   let p = url.pathname === '/' ? '/index.html' : url.pathname;
   const file = path.normalize(path.join(PUBLIC, p));
   if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('Not found'); }
@@ -69,4 +70,4 @@ setInterval(() => {
   for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
 }, 30000).unref();
 
-server.listen(PORT, () => console.log(`Git Simulation Online → http://localhost:${PORT}`));
+server.listen(PORT, '0.0.0.0', () => console.log(`Git Simulation Online → http://localhost:${PORT}`));

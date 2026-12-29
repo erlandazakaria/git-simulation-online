@@ -40,3 +40,12 @@ test/               node:test suites
 ```
 
 State is in memory (rooms are dropped after ~2h without players). Refreshing the page rejoins your seat.
+
+## Deploying
+
+The server is one Node process (HTTP + WebSocket on `$PORT`, health check at `/healthz`). Rooms live **in memory**, so run **exactly one always-on instance**: no autoscaling to several instances, and no host that sleeps when idle (a restart or sleep ends all running rooms). Players only need the URL; HTTPS pages automatically use `wss://`.
+
+- **Render:** New + > Blueprint > pick this repo (uses `render.yaml`, Docker, 1 instance). The free plan sleeps, so use `starter`.
+- **Fly.io:** `fly launch --no-deploy --copy-config && fly deploy --ha=false` (uses `fly.toml`, one machine kept running).
+- **Any Docker host / Cloud Run:** `docker build -t git-sim . && docker run -p 8080:8080 git-sim`. On Cloud Run set `--max-instances=1 --min-instances=1 --timeout=3600 --no-cpu-throttling`.
+- **Plain VM:** `npm ci --omit=dev && PORT=80 node server/index.js` behind your usual TLS proxy (it must pass WebSocket upgrades on `/ws`).
