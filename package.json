@@ -4,10 +4,12 @@
   "description": "Multiplayer git training simulator: 2-5 players, shared simulated origin, server-defined scenarios.",
   "type": "module",
   "scripts": {
-    "start": "node server/index.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
     "test": "node --test test/engine.test.js test/scenario.test.js"
   },
-  "dependencies": {
-    "ws": "^8.18.0"
+  "private": true,
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

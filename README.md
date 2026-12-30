@@ -4,8 +4,9 @@ A multiplayer training room for learning git the way it is used on the job: feat
 
 ```bash
 npm install
-npm start          # http://localhost:3000   (PORT=... to change)
+npm run dev        # http://localhost:8787, in Cloudflare's local runtime
 npm test           # engine + full scenario runs (2, 3 and 5 simulated players)
+npm run deploy     # publish to Cloudflare
 ```
 
 ## How it works
@@ -34,18 +35,16 @@ Everything lives in `server/scenario.js`. A stage is `{ id, title, intro, setup?
 server/gitsim.js    git engine
 server/scenario.js  flows, stages, tasks, checks
 server/game.js      rooms, barriers, progress, per-player views
-server/index.js     HTTP + WebSocket
+server/persist.js   room <-> JSON, for storage
+worker/index.js     entry point: routes each WebSocket to its room
+worker/room.js      Durable Object: one per room, sockets + storage
+wrangler.jsonc      Cloudflare configuration
 public/             vanilla JS client (no build step)
 test/               node:test suites
 ```
 
-State is in memory (rooms are dropped after ~2h without players). Refreshing the page rejoins your seat.
+## Hosting (Cloudflare)
 
-## Deploying
+Everything runs on Cloudflare: `public/` is served as static assets, and **each room is one Durable Object** that holds its players' WebSockets and runs the game. The room is saved to the object's own SQLite storage after every action, so running games survive restarts and deploys, and refreshing the page rejoins your seat. A room nobody is connected to is deleted after 24 hours.
 
-The server is one Node process (HTTP + WebSocket on `$PORT`, health check at `/healthz`). Rooms live **in memory**, so run **exactly one always-on instance**: no autoscaling to several instances, and no host that sleeps when idle (a restart or sleep ends all running rooms). Players only need the URL; HTTPS pages automatically use `wss://`.
-
-- **Render:** New + > Blueprint > pick this repo (uses `render.yaml`, Docker, 1 instance). The free plan sleeps, so use `starter`.
-- **Fly.io:** `fly launch --no-deploy --copy-config && fly deploy --ha=false` (uses `fly.toml`, one machine kept running).
-- **Any Docker host / Cloud Run:** `docker build -t git-sim . && docker run -p 8080:8080 git-sim`. On Cloud Run set `--max-instances=1 --min-instances=1 --timeout=3600 --no-cpu-throttling`.
-- **Plain VM:** `npm ci --omit=dev && PORT=80 node server/index.js` behind your usual TLS proxy (it must pass WebSocket upgrades on `/ws`).
+`npm run deploy` publishes it; Wrangler needs a login (`npx wrangler login`) or a `CLOUDFLARE_API_TOKEN` that may edit Workers. There are no app secrets. If you change the shape of a room in `server/game.js`, rooms saved by the previous version are loaded by the new code, so keep new fields optional.

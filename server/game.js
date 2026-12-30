@@ -1,4 +1,4 @@
-// Room / player / progression logic. Transport-agnostic (index.js wires websockets to it).
+// Room / player / progression logic. Transport-agnostic (worker/room.js wires websockets to it).
 import crypto from 'node:crypto';
 import { Repo, run, writeFile, fileStatuses, graphData, aheadBehind, headId, short, normPath } from './gitsim.js';
 import { buildScenario, seedOrigin, makePlayerVars, FLOWS, URL, CHEATSHEET } from './scenario.js';
@@ -9,24 +9,16 @@ export const MAX_PLAYERS = 5;
 const rid = () => crypto.randomBytes(12).toString('hex');
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 
+export const newRoomCode = () => Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
+
 export class Game {
   constructor() {
     this.rooms = new Map();
-    this.sweeper = setInterval(() => this.sweep(), 10 * 60 * 1000);
-    this.sweeper.unref?.();
-  }
-
-  sweep() {
-    const now = Date.now();
-    for (const [code, room] of this.rooms) {
-      const anyone = [...room.players.values()].some((p) => p.connected);
-      if (!anyone && now - room.lastActive > 2 * 3600 * 1000) this.rooms.delete(code);
-    }
   }
 
   newCode() {
     for (;;) {
-      const c = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
+      const c = newRoomCode();
       if (!this.rooms.has(c)) return c;
     }
   }
@@ -35,11 +27,11 @@ export class Game {
     return String(n || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 14);
   }
 
-  createRoom(name, flow) {
+  createRoom(name, flow, code = this.newCode()) {
     name = this.cleanName(name);
     if (!name) return { error: 'Please enter a name.' };
     const room = {
-      code: this.newCode(),
+      code,
       flow: FLOWS[flow] ? flow : 'gitflow',
       status: 'lobby',
       hostId: null,

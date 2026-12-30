@@ -46,30 +46,36 @@ const S = { ws: null, view: null, session: store.get('gso-session'), editing: nu
 let lastScreen = null;
 
 /* ----------------------------------------------------------- websocket */
-function connect() {
+// Every room lives in its own server object, so the socket is opened for one specific room:
+// `first` is the message that creates, joins or resumes it.
+function connect(first) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  const where = first.t === 'create' ? 'create=1' : `room=${encodeURIComponent(first.code)}`;
+  const old = S.ws;
+  const ws = new WebSocket(`${proto}://${location.host}/ws?${where}`);
   S.ws = ws;
-  ws.onopen = () => {
-    S.retry = 0;
-    if (S.session) send({ t: 'resume', code: S.session.code, token: S.session.token });
-    else show('landing');
-  };
-  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+  if (old) old.close(1000);
+  ws.onopen = () => { S.retry = 0; ws.send(JSON.stringify(first)); };
+  ws.onmessage = (ev) => { if (ev.data !== 'pong' && S.ws === ws) onMessage(JSON.parse(ev.data)); };
   ws.onclose = () => {
+    if (S.ws !== ws) return;
     S.ws = null;
+    if (!S.session) { if (!$('#landing-error').textContent) $('#landing-error').textContent = 'Could not connect. Please try again.'; return; }
     const wait = Math.min(8000, 700 * 2 ** S.retry++);
-    if (S.session) toast('Connection lost. Reconnecting…', wait);
-    setTimeout(connect, wait);
+    toast('Connection lost. Reconnecting…', wait);
+    setTimeout(() => { if (S.session && !S.ws) resume(); }, wait);
   };
 }
+function hangUp() { const ws = S.ws; S.ws = null; if (ws) ws.close(1000); }
+function resume() { connect({ t: 'resume', code: S.session.code, token: S.session.token }); }
+setInterval(() => { if (S.ws && S.ws.readyState === 1) S.ws.send('ping'); }, 25000);
 function send(m) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m)); else toast('Not connected yet, retrying…'); }
 
 function onMessage(m) {
   switch (m.t) {
     case 'joined': S.session = { code: m.code, token: m.token }; store.set('gso-session', S.session); break;
-    case 'resume-failed': S.session = null; store.del('gso-session'); show('landing'); break;
-    case 'error': $('#landing-error').textContent = m.message; $('#lobby-error').textContent = m.message; toast(m.message); break;
+    case 'resume-failed': S.session = null; store.del('gso-session'); hangUp(); show('landing'); break;
+    case 'error': $('#landing-error').textContent = m.message; $('#lobby-error').textContent = m.message; toast(m.message); if (!S.session) hangUp(); break;
     case 'state': S.view = m; render(); break;
     case 'out': onOut(m); break;
     case 'saved': onSaved(m); break;
@@ -94,14 +100,14 @@ function initLanding() {
   if (saved) { $('#create-name').value = saved; $('#join-name').value = saved; }
   const q = new URLSearchParams(location.search).get('room');
   if (q) $('#join-code').value = q.toUpperCase().slice(0, 4);
-  $('#form-create').addEventListener('submit', (e) => { e.preventDefault(); const name = $('#create-name').value.trim(); store.set('gso-name', name); $('#landing-error').textContent = ''; send({ t: 'create', name, flow: createFlow }); });
-  $('#form-join').addEventListener('submit', (e) => { e.preventDefault(); const name = $('#join-name').value.trim(); store.set('gso-name', name); $('#landing-error').textContent = ''; send({ t: 'join', name, code: $('#join-code').value.trim().toUpperCase() }); });
+  $('#form-create').addEventListener('submit', (e) => { e.preventDefault(); const name = $('#create-name').value.trim(); store.set('gso-name', name); $('#landing-error').textContent = ''; connect({ t: 'create', name, flow: createFlow }); });
+  $('#form-join').addEventListener('submit', (e) => { e.preventDefault(); const name = $('#join-name').value.trim(); store.set('gso-name', name); $('#landing-error').textContent = ''; const code = $('#join-code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('#landing-error').textContent = 'A room code is 4 letters.'; return; } connect({ t: 'join', name, code }); });
 }
 
 function leave() {
   S.session = null; store.del('gso-session'); S.view = null;
   history.replaceState(null, '', location.pathname);
-  if (S.ws) S.ws.close();
+  hangUp();
   show('landing');
 }
 
@@ -504,7 +510,7 @@ function init() {
     try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { prompt('Copy this link', link); }
   });
   show('landing');
-  connect();
+  if (S.session) resume();
 }
 init();
 })();

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/game.js';
 import { hasMarkers } from '../server/gitsim.js';
+import { packRoom, unpackRoom } from '../server/persist.js';
 
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
@@ -50,7 +51,16 @@ function step(g, room, pl) {
   return logs;
 }
 
-function playAll(flow, names) {
+/** replace a room's whole state by what comes back from storage (commits go through JSON too) */
+function saveAndRestore(room, players) {
+  const { state, commits } = packRoom(room);
+  const back = unpackRoom(state, new Map([...commits].map(([id, c]) => [id, JSON.parse(JSON.stringify(c))])));
+  Object.assign(room, back);
+  for (const pl of players) { Object.assign(pl, back.players.get(pl.id)); room.players.set(pl.id, pl); }
+  assert.equal(packRoom(room).state, state, 'saving again gives the same result');
+}
+
+function playAll(flow, names, { restore = false } = {}) {
   const { g, room, players } = setup(flow, names);
   let guard = 0;
   while (room.status === 'playing' && guard++ < 4000) {
@@ -61,6 +71,7 @@ function playAll(flow, names) {
       const before = pl.doneTasks;
       const id = g.tasksOf(room, pl)[pl.taskIdx].id;
       const logs = step(g, room, pl);
+      if (restore) saveAndRestore(room, players);
       if (pl.doneTasks === before) {
         // allow one retry loop before failing: e.g. a second conflict after racing pushes
         const again = step(g, room, pl);
@@ -84,6 +95,9 @@ test('git flow, 3 players, full run', () => { playAll('gitflow', ['Alice', 'Bob'
 test('git flow, 5 players, full run', () => { playAll('gitflow', ['Alice', 'Bob', 'Carol', 'Dan', 'Eve']); });
 test('trunk based, 2 players, full run', () => { playAll('trunk', ['Alice', 'Bob']); });
 test('trunk based, 5 players, full run', () => { playAll('trunk', ['Alice', 'Bob', 'Carol', 'Dan', 'Eve']); });
+
+test('git flow, 3 players, room saved and restored after every step', () => { playAll('gitflow', ['Alice', 'Bob', 'Carol'], { restore: true }); });
+test('trunk based, 3 players, room saved and restored after every step', () => { playAll('trunk', ['Alice', 'Bob', 'Carol'], { restore: true }); });
 
 test('lobby rules', () => {
   const g = new Game();

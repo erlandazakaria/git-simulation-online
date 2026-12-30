@@ -18,6 +18,9 @@ export const C = {
 
 let CLOCK = Math.floor(Date.UTC(2026, 0, 12, 9, 0, 0) / 1000);
 const tick = () => (CLOCK += 137);
+export const getClock = () => CLOCK;
+/** After restoring a saved room, new commits must still be newer than the saved ones. */
+export const advanceClock = (t) => { if (t > CLOCK) CLOCK = t; };
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 export const short = (id) => (id ? id.slice(0, 7) : '0000000');
 
