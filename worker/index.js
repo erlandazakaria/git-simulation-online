@@ -21,6 +21,8 @@ function serve(req, f) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Cloudflare sets this header at its edge, so local development over http is unaffected
+    if (req.headers.get('CF-Visitor')?.includes('"http"')) { url.protocol = 'https:'; return Response.redirect(url.href, 301); }
     if (url.pathname === '/healthz') return new Response('ok');
     if (Object.hasOwn(FILES, url.pathname)) return serve(req, FILES[url.pathname]);
     if (url.pathname !== '/ws') return new Response('Not found', { status: 404 });

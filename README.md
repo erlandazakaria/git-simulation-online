@@ -45,6 +45,6 @@ test/               node:test suites
 
 ## Hosting (Cloudflare)
 
-Everything runs on Cloudflare: the Worker serves the three files in `public/`, and **each room is one Durable Object** that holds its players' WebSockets and runs the game. The room is saved to the object's own SQLite storage after every action, so running games survive restarts and deploys, and refreshing the page rejoins your seat. A room nobody is connected to is deleted after 24 hours.
+Live at <https://git.pipao.web.id>. Everything runs on Cloudflare: the Worker serves the three files in `public/`, and **each room is one Durable Object** that holds its players' WebSockets and runs the game. The room is saved to the object's own SQLite storage after every action, so running games survive restarts and deploys, and refreshing the page rejoins your seat. A room nobody is connected to is deleted after 24 hours.
 
 `npm run deploy` publishes it; Wrangler needs a login (`npx wrangler login`) or a `CLOUDFLARE_API_TOKEN` that may edit Workers. There are no app secrets. If you change the shape of a room in `server/game.js`, rooms saved by the previous version are loaded by the new code, so keep new fields optional.
